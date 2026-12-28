@@ -56,8 +56,10 @@ func buildStack(t *testing.T, afadURL, kandilliURL, usgsURL string) (http.Handle
 	})
 	st := store.New(store.DefaultMergeRule(), 7*24*time.Hour)
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	p := poller.New(fetchers, st, poller.Options{Logger: quiet})
-	handler := api.NewServer(st, api.Options{Logger: quiet}).Handler()
+	// Keep the recorded October 31 feeds inside the retention window.
+	now := func() time.Time { return time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC) }
+	p := poller.New(fetchers, st, poller.Options{Logger: quiet, Now: now})
+	handler := api.NewServer(st, api.Options{Logger: quiet, Now: now}).Handler()
 	return handler, st, p
 }
 
@@ -205,6 +207,9 @@ func TestFiltersWorkEndToEnd(t *testing.T) {
 		{"?source=kandilli", 2},
 		{"?source=afad", 1},
 		{"?limit=1", 1},
+		{"?since=1d", 1},
+		{"?until=24h", 1},
+		{"?since=30h&until=1d", 1},
 	}
 
 	for _, testCase := range cases {
