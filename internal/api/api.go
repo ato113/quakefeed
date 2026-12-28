@@ -63,7 +63,8 @@ type eventsResponse struct {
 }
 
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r)
+	now := s.now().UTC()
+	query, err := parseQuery(r, now)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -74,7 +75,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		Count:     len(events),
 		Total:     total,
 		Events:    events,
-		Generated: s.now().UTC(),
+		Generated: now,
 	})
 }
 
@@ -147,7 +148,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func parseQuery(r *http.Request) (store.Query, error) {
+func parseQuery(r *http.Request, now time.Time) (store.Query, error) {
 	values := r.URL.Query()
 	query := store.Query{Limit: defaultLimit}
 
@@ -160,14 +161,14 @@ func parseQuery(r *http.Request) (store.Query, error) {
 	}
 
 	if raw := values.Get("since"); raw != "" {
-		when, err := parseTime(raw)
+		when, err := parseTime(raw, now)
 		if err != nil {
 			return query, fmt.Errorf("since: %w", err)
 		}
 		query.Since = &when
 	}
 	if raw := values.Get("until"); raw != "" {
-		when, err := parseTime(raw)
+		when, err := parseTime(raw, now)
 		if err != nil {
 			return query, fmt.Errorf("until: %w", err)
 		}
@@ -219,18 +220,18 @@ func parseQuery(r *http.Request) (store.Query, error) {
 
 // parseTime accepts RFC 3339, or a relative window such as "6h" or "7d",
 // which is what people actually want to type.
-func parseTime(raw string) (time.Time, error) {
+func parseTime(raw string, now time.Time) (time.Time, error) {
 	if when, err := time.Parse(time.RFC3339, raw); err == nil {
 		return when.UTC(), nil
 	}
 	if strings.HasSuffix(raw, "d") {
 		days, err := strconv.Atoi(strings.TrimSuffix(raw, "d"))
 		if err == nil && days > 0 {
-			return time.Now().UTC().Add(-time.Duration(days) * 24 * time.Hour), nil
+			return now.Add(-time.Duration(days) * 24 * time.Hour), nil
 		}
 	}
 	if duration, err := time.ParseDuration(raw); err == nil && duration > 0 {
-		return time.Now().UTC().Add(-duration), nil
+		return now.Add(-duration), nil
 	}
 	return time.Time{}, fmt.Errorf("expected an RFC 3339 timestamp or a window like 6h or 7d, got %q", raw)
 }
